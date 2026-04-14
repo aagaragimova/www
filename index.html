@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  background: transparent; /* 💥 УБРАН ФОН */
+}
+
+#game {
+  position: relative;
+  width: 100%;
+  height: 500px;
+  overflow: hidden;
+}
+
+/* КОТИК */
+#player {
+  position: absolute;
+  bottom: -10px;
+  width: 160px;  
+  height: 160px; 
+  background: url("https://i.ibb.co/Dfzp69tz/25.png") no-repeat center/contain;
+}
+
+/* КНОПКИ */
+.controls {
+  position: fixed;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  z-index: 100;
+}
+
+.controls button {
+  width: 120px;
+  height: 120px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+/* эффект нажатия */
+.controls button:active {
+  transform: translateY(4px) scale(0.95);
+}
+
+/* 🥕 КАРТОЧКИ */
+.falling {
+  position: absolute;
+  top: -140px;
+  width: 140px;
+  height: 160px;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+
+  font-weight: bold;
+  font-size: 18px;
+  color: white;
+  text-align: center;
+
+  transform: rotate(var(--rotation));
+}
+
+/* слово сверху */
+.falling::before {
+  content: attr(data-text);
+  display: block;
+  margin-bottom: 6px;
+  text-shadow: 0 2px 4px black;
+}
+
+/* морковка снизу */
+.falling::after {
+  content: "";
+  width: 110px;
+  height: 110px;
+  background: url("https://i.ibb.co/B5XR56mX/26.png") no-repeat center;
+  background-size: contain;
+}
+
+/* SCORE */
+#score {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  font-size: 20px;
+  font-weight: bold;
+  color: white;
+}
+
+/* GOOD JOB */
+#goodJob {
+  position: fixed;
+  top: 35%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 225px;
+  display: none;
+  z-index: 200;
+}
+
+/* RESTART */
+#restartBtn {
+  position: fixed;
+  top: 55%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 260px;
+  cursor: pointer;
+  display: none;
+  z-index: 300;
+  transition: transform 0.05s ease;
+}
+
+/* эффект нажатия restart */
+#restartBtn:active {
+  transform: translate(-50%, -50%) scale(0.95);
+}
+</style>
+</head>
+
+<body>
+
+<div id="game">
+  <div id="player"></div>
+  <img id="goodJob" src="https://i.ibb.co/hJV4JFZ8/17.png">
+</div>
+
+<div id="score">Score: 0 / 10</div>
+
+<img id="restartBtn" src="https://i.ibb.co/5WxJ5870/27.png">
+
+<div class="controls">
+  <button id="leftBtn" style="background-image:url('https://i.ibb.co/Fbmm73MG/14.png')"></button>
+  <button id="rightBtn" style="background-image:url('https://i.ibb.co/9H44kgfq/15.png')"></button>
+</div> 
+
+<script>
+const game = document.getElementById("game");
+const player = document.getElementById("player");
+const scoreEl = document.getElementById("score");
+const leftBtn = document.getElementById("leftBtn");
+const rightBtn = document.getElementById("rightBtn");
+const restartBtn = document.getElementById("restartBtn");
+const goodJob = document.getElementById("goodJob");
+
+let score = 0;
+const targetScore = 10;
+let playerX = 0;
+const speed = 6;
+let moveLeft = false;
+let moveRight = false;
+let gameOver = false;
+let fallingInterval;
+
+const verbs = [
+  { correct: "went", wrong: "goed" },
+  { correct: "ran", wrong: "runed" },
+  { correct: "felt", wrong: "feeld" },
+  { correct: "brought", wrong: "bringed" },
+  { correct: "made", wrong: "maked" },
+  { correct: "flew", wrong: "flyed" },
+  { correct: "watched", wrong: "watchd" },
+  { correct: "left", wrong: "leftd" },
+  { correct: "ate", wrong: "eated" },
+  { correct: "got", wrong: "geted" },
+  { correct: "had", wrong: "haved" },
+  { correct: "took", wrong: "taked" },
+  { correct: "told", wrong: "telled" },
+  { correct: "put", wrong: "puted" },
+  { correct: "gave", wrong: "gived" }
+];
+
+function updateScore() {
+  scoreEl.textContent = `Score: ${score} / ${targetScore}`;
+  if (score < 0) endGame();
+}
+
+function endGame() {
+  gameOver = true;
+  clearInterval(fallingInterval);
+  leftBtn.disabled = true;
+  rightBtn.disabled = true;
+  restartBtn.style.display = "block";
+}
+
+function movePlayer(dx) {
+  if (gameOver) return;
+  playerX += dx;
+  playerX = Math.max(0, Math.min(game.offsetWidth - player.offsetWidth, playerX));
+  player.style.left = playerX + "px";
+}
+
+function addControlEvents(btn, setValue) {
+  btn.addEventListener("mousedown", () => setValue(true));
+  btn.addEventListener("mouseup", () => setValue(false));
+  btn.addEventListener("mouseleave", () => setValue(false));
+  btn.addEventListener("touchstart", (e) => { e.preventDefault(); setValue(true); });
+  btn.addEventListener("touchend", (e) => { e.preventDefault(); setValue(false); });
+}
+
+addControlEvents(leftBtn, (val) => moveLeft = val);
+addControlEvents(rightBtn, (val) => moveRight = val);
+
+function createFalling() {
+  if (gameOver) return;
+
+  const verbObj = verbs[Math.floor(Math.random() * verbs.length)];
+  const form = Math.random() < 0.5 ? verbObj.correct : verbObj.wrong;
+
+  const el = document.createElement("div");
+  el.className = "falling";
+  el.dataset.text = form;
+  el.dataset.correct = (form === verbObj.correct) ? "true" : "false";
+
+  el.style.left = Math.random() * (game.offsetWidth - 140) + "px";
+
+  const rotation = (Math.random() * 30 - 15) + "deg";
+  el.style.setProperty('--rotation', rotation);
+
+  game.appendChild(el);
+
+  let y = -140;
+  const fall = setInterval(() => {
+    y += 3;
+    el.style.top = y + "px";
+
+    const f = el.getBoundingClientRect();
+    const p = player.getBoundingClientRect();
+
+    if (f.bottom > p.top && f.left < p.right && f.right > p.left) {
+      if (el.dataset.correct === "true") {
+        score++;
+      } else {
+        score--;
+      }
+      updateScore();
+
+      if (score >= targetScore) {
+        goodJob.style.display = "block";
+        endGame();
+      }
+
+      clearInterval(fall);
+      el.remove();
+    }
+
+    if (y > game.offsetHeight) {
+      clearInterval(fall);
+      el.remove();
+    }
+  }, 20);
+}
+
+restartBtn.onclick = () => {
+  score = 0;
+  gameOver = false;
+
+  document.querySelectorAll(".falling").forEach(el => el.remove());
+
+  updateScore();
+
+  goodJob.style.display = "none";
+  restartBtn.style.display = "none";
+
+  leftBtn.disabled = false;
+  rightBtn.disabled = false;
+
+  fallingInterval = setInterval(createFalling, 1400);
+};
+
+playerX = game.offsetWidth / 2 - player.offsetWidth / 2;
+player.style.left = playerX + "px";
+
+function gameLoop() {
+  if (moveLeft) movePlayer(-speed);
+  if (moveRight) movePlayer(speed);
+  requestAnimationFrame(gameLoop);
+}
+
+fallingInterval = setInterval(createFalling, 1400);
+updateScore();
+requestAnimationFrame(gameLoop);
+</script>
+
+</body>
+</html>
